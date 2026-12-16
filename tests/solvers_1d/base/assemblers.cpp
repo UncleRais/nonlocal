@@ -1,3 +1,4 @@
+#include <metamath/linear/fixed_matrix.hpp>
 #include <solvers/solver_1d/base/assemble_matrix_portrait.hpp>
 #include <solvers/solver_1d/mechanical/mass_matrix_assembler.hpp>
 #include <solvers/solver_1d/mechanical/stiffness_matrix_assembler.hpp>
@@ -14,7 +15,7 @@ using namespace nonlocal;
 using namespace nonlocal::solver_1d;
 using namespace boost::ut;
 
-using matrix_3 = std::array<std::array<T, 3>, 3>;
+using matrix_3 = metamath::linear::square_matrix<T, 3>;
 
 std::shared_ptr<mesh::mesh_1d<T>> make_mesh() {
     return std::make_shared<mesh::mesh_1d<T>>(
@@ -24,7 +25,7 @@ std::shared_ptr<mesh::mesh_1d<T>> make_mesh() {
 
 // Expected arrays describe inner storage; for symmetric matrices, zeros below the diagonal mean omitted entries.
 template<size_t N>
-void check_matrix(const finite_element_matrix_1d<T, I>& matrix, const std::array<std::array<T, N>, N>& expected) {
+void check_matrix(const finite_element_matrix_1d<T, I>& matrix, const metamath::linear::square_matrix<T, N>& expected) {
     static constexpr T Epsilon = T{ 1e-14 };
     expect(eq(matrix.inner.rows(), I{ N })) << fatal;
     expect(eq(matrix.inner.cols(), I{ N })) << fatal;
@@ -200,10 +201,10 @@ const suite<"assemblers_1d"> _ = [] {
         const thermal::parameters_1d<T> parameters{ { .physical = { .conductivity = T{ 2 } } } };
         // Neumann constraint: integral(u) = Q; b_i = integral(N_i) = (1/2, 1, 1/2).
         // The full symmetric matrix is [K b; b^T 0]; check its upper triangle stored in inner.
-        static constexpr std::array<std::array<T, 4>, 4> Expected = { { { 2., -2.,  0., 0.5 }, //
-                                                                        { 0.,  4., -2.,  1. }, //
-                                                                        { 0.,  0.,  2., 0.5 }, //
-                                                                        { 0.,  0.,  0.,  0. } } };
+        static constexpr metamath::linear::square_matrix<T, 4> Expected = { { { 2., -2.,  0., 0.5 }, //
+                                                                              { 0.,  4., -2.,  1. }, //
+                                                                              { 0.,  0.,  2., 0.5 }, //
+                                                                              { 0.,  0.,  0.,  0. } } };
         check_matrix(assemble_spatial<thermal::thermal_conductivity_assembler_1d<T, I>>(
                          mesh, parameters, { .theories = { theory_t::LOCAL }, .is_neumann = true }), Expected);
     };

@@ -2,12 +2,14 @@
 
 #include "read_model.hpp"
 
+#include <functional>
+
 namespace nonlocal::config {
 
 template<std::floating_point T, template<class, auto...> class Physical>
 std::vector<equation_parameters<1u, T, Physical>> read_materials_1d(
     const nlohmann::json& config, const std::string& path, const std::string& prefix,
-    Physical<T> (*read_physical)(const nlohmann::json&, const std::string&)) {
+    const std::function<Physical<T>(const nlohmann::json&, const std::string&)>& read_physical) {
     if (!config.is_array())
         throw std::domain_error{ "Field \"" + path + "\" must be an array of materials." };
 

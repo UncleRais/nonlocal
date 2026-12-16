@@ -74,9 +74,12 @@ const boost::ut::suite<"mechanical_stationary_1d"> _ = [] {
 
     const auto solve_example = [](const std::shared_ptr<mesh_1d<T>>& mesh, const coefficient_t<T, 1>& coefficient,
                                   const model_parameters<1, T>& model, const mechanical_boundaries_conditions_1d<T>& boundaries,
-                                  const nonlocal::solver_1d::stationary_solver_parameters_1d<T>& settings) -> std::vector<T> {
+                                  const stationary_example_parameters<T>& settings) -> std::vector<T> {
         const parameters_1d<T> parameters{ { .model = model, .physical = { .youngs_modulus = coefficient } } };
-        return stationary_mechanical_equation_solver_1d<T, I>(mesh, parameters, boundaries, settings).displacement();
+        const stationary_equation_parameters_1d<T> additional_parameters{
+            .right_part = settings.right_part, .integral_value = settings.integral_value
+        };
+        return stationary_mechanical_equation_solver_1d<T, I>(mesh, parameters, boundaries, additional_parameters).displacement();
     };
     register_stationary_examples<T, physics_t::MECHANICAL, displacement_1d, pressure_1d, spring_1d>(solve_example);
 };

@@ -12,6 +12,8 @@
 #include <solvers/solver_1d/base/linear_solver_1d.hpp>
 #include <solvers/solver_1d/base/right_part_1d.hpp>
 
+#include <functional>
+
 namespace nonlocal::solver_1d::thermal {
 
 template<class T>
@@ -63,7 +65,7 @@ class nonstationary_heat_equation_solver_1d final {
     void compute(const thermal_boundaries_conditions_1d<T>& boundaries_conditions);
 
     void calc_step(const thermal_boundaries_conditions_1d<T>& boundaries_conditions,
-                   const std::optional<std::function<T(const T)>>& right_part = std::nullopt);
+                   const std::function<T(const T)>& right_part = nullptr);
 };
 
 template<class T, class I>
@@ -242,7 +244,7 @@ void nonstationary_heat_equation_solver_1d<T, I>::add_relaxation_vector() {
 
 template<class T, class I>
 void nonstationary_heat_equation_solver_1d<T, I>::calc_step(const thermal_boundaries_conditions_1d<T>& boundaries_conditions,
-                                                            const std::optional<std::function<T(const T)>>& right_part) {
+                                                            const std::function<T(const T)>& right_part) {
     _temperature_prev.swap(_temperature_curr);
     reset_initial_values(_conductivity.inner, _conductivity_initial_values);
     reset_initial_values(_capacity.inner, _capacity_initial_values);

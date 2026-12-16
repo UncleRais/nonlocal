@@ -3,6 +3,9 @@
 #include <mesh/mesh_1d/mesh_1d_utils.hpp>
 #include <solvers/base/equation_parameters.hpp>
 
+#include <algorithm>
+#include <ranges>
+
 namespace nonlocal::solver_1d {
 
 template<class T>
@@ -15,9 +18,8 @@ class solution_1d {
   protected:
     explicit solution_1d(const std::shared_ptr<mesh::mesh_1d<T>>& mesh, std::vector<model_parameters<1, T>>&& models);
 
-    template<class Parameter>
-    std::vector<T> weighted_gradient(const std::vector<T>& values, const std::vector<Parameter>& parameters,
-                                     const coefficient_t<T, 1> Parameter::* coefficient, const T sign) const;
+    template<std::ranges::random_access_range Coefficients>
+    std::vector<T> weighted_gradient(const std::vector<T>& values, const Coefficients& coefficients) const;
 
   public:
     virtual ~solution_1d() noexcept = default;
@@ -71,25 +73,24 @@ std::vector<T> solution_1d<T>::mix_nonlocal(const std::vector<T>& local) const {
 }
 
 template<class T>
-template<class Parameter>
-std::vector<T> solution_1d<T>::weighted_gradient(const std::vector<T>& values, const std::vector<Parameter>& parameters,
-                                                const coefficient_t<T, 1> Parameter::* coefficient, const T sign) const {
+template<std::ranges::random_access_range Coefficients>
+std::vector<T> solution_1d<T>::weighted_gradient(const std::vector<T>& values, const Coefficients& coefficients) const {
     static constexpr auto depends_on_solution = [](const coefficient_t<T, 1>& value) noexcept {
         return std::holds_alternative<solution_dependency<T, 1>>(value);
     };
     auto local = mesh::utils::gradient_in_qnodes(mesh(), values);
-    const auto values_in_qnodes = std::ranges::any_of(parameters, depends_on_solution, coefficient)
+    const auto values_in_qnodes = std::ranges::any_of(coefficients, depends_on_solution)
                                       ? mesh::utils::from_nodes_to_qnodes(mesh(), values)
                                       : std::vector<T>{};
     for (const size_t segment : mesh().segments()) {
-        const auto& material_coefficient = parameters[segment].*coefficient;
+        const coefficient_t<T, 1>& material_coefficient = coefficients[segment];
         const bool is_solution_dependent = depends_on_solution(material_coefficient);
         for (const size_t e : mesh().elements(segment))
             for (const size_t q : mesh().element().qnodes()) {
                 const size_t index = mesh().qnode_number(e, q);
                 const point<T, 1> x{ mesh().qnode_coord(e, q) };
                 const T value = is_solution_dependent ? values_in_qnodes[index] : T{ 0 };
-                local[index] *= sign * nonlocal::evaluate(material_coefficient, x, value);
+                local[index] *= nonlocal::evaluate(material_coefficient, x, value);
             }
     }
     return mix_nonlocal(local);

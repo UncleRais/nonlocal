@@ -2,9 +2,18 @@
 
 #include "solution_checks.hpp"
 
-#include <solvers/solver_1d/base/stationary_solver_1d.hpp>
+#include <solvers/base/equation_parameters.hpp>
+#include <solvers/solver_1d/base/boundary_conditions_1d.hpp>
+
+#include <functional>
 
 namespace nonlocal::unit_tests {
+
+template<std::floating_point T>
+struct stationary_example_parameters final {
+    std::function<T(const T)> right_part = nullptr;
+    T integral_value = T{ 0 };
+};
 
 // The same examples exercise each physical interface; Solve maps common coefficients and settings to that interface.
 template<std::floating_point T, physics_t Physics, template<class> class Prescribed_Value,
@@ -12,7 +21,7 @@ template<std::floating_point T, physics_t Physics, template<class> class Prescri
 void register_stationary_examples(const Solve& solve) {
     using namespace boost::ut;
     using boundaries = nonlocal::solver_1d::boundaries_conditions_1d<T, Physics>;
-    using solver_parameters = nonlocal::solver_1d::stationary_solver_parameters_1d<T>;
+    using solver_parameters = stationary_example_parameters<T>;
 
     "dirichlet_and_volume_load"_test = [solve] {
         const boundaries conditions{

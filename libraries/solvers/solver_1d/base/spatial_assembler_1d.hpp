@@ -39,7 +39,7 @@ template<std::floating_point T, std::integral I>
 T spatial_assembler_1d<T, I>::integrate_basic(const size_t e, const size_t i) const {
     T integral = T{ 0 };
     const auto& el = _base::mesh().element();
-    for (const size_t q : std::ranges::iota_view{ 0u, el.qnodes_count() })
+    for (const size_t q : el.qnodes())
         integral += el.weight(q) * el.qN(i, q);
     return integral * _base::mesh().jacobian(_base::mesh().segment_number(e));
 }
@@ -49,7 +49,7 @@ T spatial_assembler_1d<T, I>::integrate_local(const coefficient_t<T, 1>& coeffic
                                               const size_t j) const {
     T integral = T{ 0 };
     const auto& el = _base::mesh().element();
-    for (const size_t q : _base::mesh().element().qnodes())
+    for (const size_t q : el.qnodes())
         integral += _base::evaluate(coefficient, e, q, _solution) * el.weight(q) * el.qNxi(i, q) * el.qNxi(j, q);
     return integral / _base::mesh().jacobian(_base::mesh().segment_number(e));
 }

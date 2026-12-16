@@ -17,7 +17,6 @@ target_sources(
         right_part_1d.hpp
         solution_1d.hpp
         spatial_assembler_1d.hpp
-        stationary_solver_1d.hpp
         weighted_mass_assembler_1d.hpp
 )
 target_include_directories(

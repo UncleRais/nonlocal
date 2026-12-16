@@ -5,6 +5,8 @@
 #include <mesh/mesh_1d/mesh_1d_utils.hpp>
 #include <solvers/solver_1d/base/solution_1d.hpp>
 
+#include <ranges>
+
 namespace nonlocal::solver_1d::mechanical {
 
 template<std::floating_point T>
@@ -62,7 +64,8 @@ bool mechanical_equation_solution_1d<T>::is_stress_calculated() const noexcept {
 template<std::floating_point T>
 const std::vector<T>& mechanical_equation_solution_1d<T>::calc_stress() {
     if (!is_stress_calculated()) {
-        const auto stress = this->weighted_gradient(displacement(), _parameters, &parameter_1d<T>::youngs_modulus, T{ 1 });
+        const auto moduli = _parameters | std::views::transform(&parameter_1d<T>::youngs_modulus);
+        const auto stress = this->weighted_gradient(displacement(), moduli);
         _stress = mesh::utils::from_qnodes_to_nodes(mesh(), stress);
     }
     return _stress;

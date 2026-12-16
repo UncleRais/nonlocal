@@ -103,16 +103,34 @@ const boost::ut::suite<"thermal_stationary_1d"> _ = [] {
         };
     }
 
+    "radiation_newton_iteration"_test = [] {
+        const auto mesh = make_small_mesh<T>();
+        const parameters_1d<T> material{ { .physical = { .conductivity = T{ 2 } } } };
+        constexpr T Emissivity = T{ 1 } / (T{ 2 } * Stefan_Boltzmann_Constant<T> * power<3>(T{ 300 }));
+        const thermal_boundaries_conditions_1d<T> boundaries{
+            std::make_unique<temperature_1d<T>>(T{ 0 }),
+            std::make_unique<combined_flux_1d<T>>(T{ 150 }, T{ 0 }, T{ 0 }, Emissivity)
+        };
+        stationary_equation_parameters_1d<T> settings{
+            .initial_distribution = [](const T x) { return T{ 300 } * x; }, .tolerance = T{ 1e-12 }
+        };
+        // At x = 2 the equation is F(v) = v - 150 - v^4/(2*300^3) = 0.
+        // At v = 300 the free-node Jacobian is [4 -2; -2 0], symmetric and indefinite.
+        const auto solution = stationary_heat_equation_solver_1d<T, I>(mesh, material, boundaries, settings);
+        check_values(solution.temperature(), std::array{ T{ 0 }, T{ 150 }, T{ 300 } }, T{ 1e-10 });
+
+        settings.max_iterations = 1;
+        // From v = 600 the first Newton update gives 600 - (-1950)/(-15) = 470.
+        const auto first = stationary_heat_equation_solver_1d<T, I>(mesh, material, boundaries, settings);
+        check_values(first.temperature(), std::array{ T{ 0 }, T{ 235 }, T{ 470 } }, T{ 1e-10 });
+    };
+
     const auto solve_example = [](const std::shared_ptr<mesh_1d<T>>& mesh, const coefficient_t<T, 1>& coefficient,
                                   const model_parameters<1, T>& model, const thermal_boundaries_conditions_1d<T>& boundaries,
-                                  const nonlocal::solver_1d::stationary_solver_parameters_1d<T>& settings) -> std::vector<T> {
+                                  const stationary_example_parameters<T>& settings) -> std::vector<T> {
         const parameters_1d<T> parameters{ { .model = model, .physical = { .conductivity = coefficient } } };
         const stationary_equation_parameters_1d<T> additional_parameters{
-            .right_part = settings.right_part,
-            .initial_distribution = settings.initial_distribution,
-            .tolerance = settings.tolerance,
-            .max_iterations = settings.max_iterations,
-            .energy = settings.integral_value
+            .right_part = settings.right_part, .energy = settings.integral_value
         };
         return stationary_heat_equation_solver_1d<T, I>(mesh, parameters, boundaries, additional_parameters).temperature();
     };

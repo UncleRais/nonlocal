@@ -1,5 +1,8 @@
+#include <solvers/solver_1d/base/assemble_matrix_portrait.hpp>
 #include <solvers/solver_1d/base/boundary_condition_nonlinear_1d.hpp>
-#include <solvers/solver_1d/base/stationary_solver_1d.hpp>
+#include <solvers/solver_1d/base/linear_solver_1d.hpp>
+#include <solvers/solver_1d/base/right_part_1d.hpp>
+#include <solvers/solver_1d/base/spatial_assembler_1d.hpp>
 #include <solvers/solver_1d/thermal/thermal_boundary_conditions_1d.hpp>
 #include <tests/solvers_1d/utils/solution_checks.hpp>
 
@@ -18,78 +21,49 @@ using namespace boost::ut;
 
 static constexpr T Epsilon = T{ 1e-12 };
 
-const suite<"stationary_solver_1d"> _ = [] {
+const suite<"stationary_system_1d"> _ = [] {
     "neumann_with_volume_load"_test = [] {
         const auto mesh = make_small_mesh<T>();
         const std::array parameters{ std::pair{ model_parameters<1, T>{}, coefficient_t<T, 1>{ T{ 2 } } } };
         const thermal::thermal_boundaries_conditions_1d<T> boundaries{
             std::make_unique<thermal::flux_1d<T>>(T{ -2 }), std::make_unique<thermal::flux_1d<T>>(T{ -2 })
         };
-        const stationary_solver_parameters_1d<T> solver_parameters{
-            .right_part = [](const T) constexpr noexcept { return T{ 2 }; }, .integral_value = T{ 8 } / T{ 3 }
-        };
+        const std::function<T(const T)> source = [](const T) { return T{ 2 }; };
         // Volume load 4 balances boundary loads -2 - 2; integral(1 + x - x^2/2) = 8/3.
         // Its piecewise-linear interpolant has integral 5/2, so the discrete constraint shifts all nodes by 1/12.
         const problem_settings settings{ .theories = { theory_t::LOCAL }, .is_neumann = true };
-        const vector solution = stationary_solver_1d<T, I>(
-            mesh, parameters, boundaries, settings, solver_parameters, std::identity{});
+        const auto right_part = assemble_right_part_1d(*mesh, boundaries, source, settings.is_neumann, T{ 8 } / T{ 3 });
+        finite_element_matrix_1d<T, I> matrix;
+        init_matrix_portrait(matrix.inner, *mesh, settings);
+        spatial_assembler_1d<T, I>{ matrix, mesh }.calc_matrix(parameters, settings, std::identity{});
+        const auto solution = solve_linear_system_1d(matrix.inner, right_part, { .may_be_indefinite = true });
         static constexpr auto Expected = std::array{ T{ 13 } / T{ 12 }, T{ 19 } / T{ 12 }, T{ 13 } / T{ 12 }, T{ 0 } };
         check_values(solution, Expected);
     };
 
-    "nonlinear_boundary_iteration"_test = [] {
-        const auto mesh = make_small_mesh<T>();
-        const std::array parameters{ std::pair{ model_parameters<1, T>{}, coefficient_t<T, 1>{ T{ 2 } } } };
-        const thermal::thermal_boundaries_conditions_1d<T> boundaries{
-            std::make_unique<thermal::temperature_1d<T>>(T{ 0 }), std::make_unique<thermal::flux_1d<T>>(T{ 2 })
-        };
-        static constexpr auto Apply_Cubic = [](sparse_matrix& matrix, vector& residual,
-                                               const thermal::thermal_boundaries_conditions_1d<T>&,
-                                               const vector& previous, const T time_step) {
-            const size_t index = previous.size() - 1;
-            const T u = previous[index];
-            boundary_condition_nonlinear_1d<true>(matrix, residual, index, u, -u * u * u, T{ -3 } * u * u, time_step);
-        };
-        stationary_solver_parameters_1d<T> solver_parameters{
-            .initial_distribution = [](const T x) constexpr noexcept { return x; }, .tolerance = Epsilon
-        };
-        const problem_settings settings{
-            .theories = { theory_t::LOCAL }, .is_nonlinear_boundary = true, .is_first_kind = { true, false }
-        };
-        // u(0) = 0, 2*u'(2) = 2 - u(2)^3: u = x/2, since u(2) + u(2)^3 = 2.
-        static constexpr auto Expected = std::array{ T{ 0 }, T{ 0.5 }, T{ 1 } };
-        check_values(stationary_solver_1d<T, I, physics_t::THERMAL>(
-                         mesh, parameters, boundaries, settings, solver_parameters, std::identity{}, nullptr, Apply_Cubic),
-                     Expected);
-        solver_parameters.max_iterations = 1;
-        // From u(2) = 2, one Newton step gives 2 - (2 + 8 - 2)/(1 + 12) = 18/13.
-        static constexpr auto First_Iteration = std::array{ T{ 0 }, T{ 9 } / T{ 13 }, T{ 18 } / T{ 13 } };
-        check_values(stationary_solver_1d<T, I, physics_t::THERMAL>(
-                         mesh, parameters, boundaries, settings, solver_parameters, std::identity{}, nullptr, Apply_Cubic),
-                     First_Iteration);
+    "cubic_boundary_newton_step"_test = [] {
+        // After eliminating the interior node, v = u(2) satisfies v = 2 - v^3.
+        // At v = 2 the linear part of the residual is zero.
+        sparse_matrix matrix{ 1, 1 };
+        matrix.insert(0, 0) = T{ 1 };
+        vector residual = vector::Zero(1);
+        const T v = T{ 2 };
+        boundary_condition_nonlinear_1d<true>(matrix, residual, 0, v, -v * v * v, -T{ 3 } * v * v);
+        const auto correction = solve_linear_system_1d(matrix, residual, {});
+        expect(approx(v - correction[0], T{ 18 } / T{ 13 }, Epsilon));
     };
 
     "symmetric_indefinite_boundary_jacobian"_test = [] {
-        const auto mesh = make_small_mesh<T>();
-        const std::array parameters{ std::pair{ model_parameters<1, T>{}, coefficient_t<T, 1>{ T{ 2 } } } };
-        const thermal::thermal_boundaries_conditions_1d<T> boundaries{
-            std::make_unique<thermal::temperature_1d<T>>(T{ 0 }), std::make_unique<thermal::flux_1d<T>>(T{ -1 })
-        };
-        static constexpr auto Apply_Boundary = [](sparse_matrix& matrix, vector& residual,
-                                                  const thermal::thermal_boundaries_conditions_1d<T>&,
-                                                  const vector& previous, const T time_step) {
-            const size_t index = previous.size() - 1;
-            const T u = previous[index];
-            boundary_condition_nonlinear_1d<true>(matrix, residual, index, u, T{ 2 } * u, T{ 2 }, time_step);
-        };
-        // 2*u'(2) = -1 + 2*u(2) gives u = x/2. The free-node Jacobian [4 -2; -2 0] is indefinite.
-        static constexpr auto Expected = std::array{ T{ 0 }, T{ 0.5 }, T{ 1 } };
-        const problem_settings settings{
-            .theories = { theory_t::LOCAL }, .is_nonlinear_boundary = true, .is_first_kind = { true, false }
-        };
-        check_values(stationary_solver_1d<T, I, physics_t::THERMAL>(
-                         mesh, parameters, boundaries, settings, {}, std::identity{}, nullptr, Apply_Boundary),
-                     Expected);
+        // 2*u'(2) = -1 + 2*u(2). The free-node Jacobian is [4 -2; -2 0].
+        sparse_matrix matrix{ 2, 2 };
+        matrix.insert(0, 0) = T{ 4 };
+        matrix.insert(0, 1) = T{ -2 };
+        matrix.insert(1, 1) = T{ 2 };
+        vector residual(2);
+        residual << 0., 1.;
+        boundary_condition_nonlinear_1d<true>(matrix, residual, 1, T{ 0 }, T{ 0 }, T{ 2 });
+        const auto correction = solve_linear_system_1d(matrix, residual, { .may_be_indefinite = true });
+        check_values(-correction, std::array{ T{ 0.5 }, T{ 1 } });
     };
 };
 

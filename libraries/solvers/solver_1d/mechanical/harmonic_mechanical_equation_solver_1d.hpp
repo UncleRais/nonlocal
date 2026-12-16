@@ -11,12 +11,14 @@
 #include <solvers/solver_1d/base/linear_solver_1d.hpp>
 #include <solvers/solver_1d/base/right_part_1d.hpp>
 
+#include <functional>
+
 namespace nonlocal::solver_1d::mechanical {
 
 template<std::floating_point T>
 struct time_harmonic_equation_parameters_1d {
-    std::optional<std::function<T(const T)>> right_part;
-    std::optional<std::function<T(const T)>> initial_distribution;
+    std::function<T(const T)> right_part = nullptr;
+    std::function<T(const T)> initial_distribution = nullptr;
     T tolerance = std::is_same_v<T, float> ? 1e-6 : 1e-15;
     size_t max_iterations = 100;
     T frequency = T{ 0 };

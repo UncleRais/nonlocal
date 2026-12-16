@@ -6,6 +6,8 @@
 #include <solvers/base/equation_parameters.hpp>
 #include <solvers/solver_1d/base/solution_1d.hpp>
 
+#include <ranges>
+
 namespace nonlocal::solver_1d::thermal {
 
 template<class T>
@@ -106,7 +108,10 @@ bool heat_equation_solution_1d<T>::is_flux_calculated() const noexcept {
 
 template<class T>
 const std::vector<T>& heat_equation_solution_1d<T>::calc_flux() {
-    auto flux = this->weighted_gradient(temperature(), _parameters, &parameter_1d<T>::conductivity, T{ -1 });
+    const auto conductivities = _parameters | std::views::transform(&parameter_1d<T>::conductivity);
+    auto flux = this->weighted_gradient(temperature(), conductivities);
+    for (T& value : flux)
+        value = -value;
     for (const size_t segment : mesh().segments())
         if (const T relax = _parameters[segment].relaxation_time; relax > T{ 0 }) {
             const T decay = std::exp(-_time / relax);

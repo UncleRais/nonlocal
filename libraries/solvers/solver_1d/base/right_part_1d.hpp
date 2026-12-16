@@ -9,7 +9,6 @@
 #include <cmath>
 #include <functional>
 #include <numeric>
-#include <optional>
 #include <ranges>
 #include <stdexcept>
 
@@ -35,11 +34,11 @@ template<class T, physics_t Physics>
 void assemble_right_part_1d(
     Eigen::Matrix<T, Eigen::Dynamic, 1>& right_part, const mesh::mesh_1d<T>& mesh,
     const boundaries_conditions_1d<T, Physics>& boundaries,
-    const std::optional<std::function<T(const T)>>& source, const bool is_neumann = false) {
+    const std::function<T(const T)>& source, const bool is_neumann = false) {
     right_part.setZero(mesh.nodes_count() + is_neumann);
     boundary_condition_second_kind_1d(right_part, boundaries, is_neumann);
     if (source)
-        integrate_right_part(right_part, mesh, *source);
+        integrate_right_part(right_part, mesh, source);
     if (is_neumann && std::abs(std::reduce(right_part.begin(), right_part.end(), T{ 0 })) > NEUMANN_PROBLEM_ERROR_THRESHOLD<T>)
         throw std::domain_error{ "It's unsolvable Neumann problem." };
 }
@@ -47,9 +46,11 @@ void assemble_right_part_1d(
 template<class T, physics_t Physics>
 Eigen::Matrix<T, Eigen::Dynamic, 1> assemble_right_part_1d(
     const mesh::mesh_1d<T>& mesh, const boundaries_conditions_1d<T, Physics>& boundaries,
-    const std::optional<std::function<T(const T)>>& source, const bool is_neumann = false) {
+    const std::function<T(const T)>& source, const bool is_neumann = false, const T integral_value = T{ 0 }) {
     Eigen::Matrix<T, Eigen::Dynamic, 1> right_part;
     assemble_right_part_1d(right_part, mesh, boundaries, source, is_neumann);
+    if (is_neumann)
+        right_part[right_part.size() - 1] = integral_value;
     return right_part;
 }
 

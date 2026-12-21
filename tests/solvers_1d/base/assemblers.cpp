@@ -1,3 +1,4 @@
+#include <mesh/mesh_1d/mesh_1d_utils.hpp>
 #include <metamath/linear/fixed_matrix.hpp>
 #include <solvers/solver_1d/base/assemble_matrix_portrait.hpp>
 #include <solvers/solver_1d/mechanical/mass_matrix_assembler.hpp>
@@ -118,52 +119,43 @@ const suite<"assemblers_1d"> _ = [] {
                          mesh, mechanical_parameters, settings), Expected);
     };
 
+    // For c(x) = 1 + x the two element stiffness factors are 3/2 and 5/2.
+    // The mass entries integrate c(x)*N_i(x)*N_j(x). Only upper triangles are stored.
+    static constexpr matrix_3 Linear_Stiffness = { { { 1.5, -1.5,   0. }, //
+                                                     {  0.,   4., -2.5 }, //
+                                                     {  0.,   0.,  2.5 } } };
+    static constexpr matrix_3 Linear_Mass = { { { 5. / 12., 1. / 4.,        0. }, //
+                                                {       0., 4. / 3.,  5. / 12. }, //
+                                                {       0.,      0., 11. / 12. } } };
+
     "variable_coefficients"_test = [] {
         const auto mesh = make_mesh();
         const coefficient_t<T, 1> coefficient = spatial_dependency<T, 1>{
             [](const point<T, 1>& x) constexpr noexcept { return T{ 1 } + x; }
         };
-        // c(x) = 1 + x gives element stiffness factors 3/2 and 5/2.
-        // Symmetric K: check only the upper triangle stored in inner.
-        static constexpr matrix_3 Expected_Spatial = { { { 1.5, -1.5,   0. }, //
-                                                         {  0.,   4., -2.5 }, //
-                                                         {  0.,   0.,  2.5 } } };
-        check_spatial(mesh, coefficient, {}, { .theories = { theory_t::LOCAL } }, Expected_Spatial);
+        check_spatial(mesh, coefficient, {}, { .theories = { theory_t::LOCAL } }, Linear_Stiffness);
         const mechanical::parameters_1d<T> parameters{
             { .physical = { .youngs_modulus = T{ 1 }, .density = coefficient } }
         };
-        // m(x) = 1 + x; mass entries are integrals of m(x)*N_i(x)*N_j(x).
-        // Symmetric M: check only the upper triangle stored in inner.
-        static constexpr matrix_3 Expected_Mass = { { { 5. / 12., 1. / 4.,        0. }, //
-                                                      {       0., 4. / 3.,  5. / 12. }, //
-                                                      {       0.,      0., 11. / 12. } } };
-        check_matrix(assemble_mass<mechanical::mass_assembler_1d<T, I>>(mesh, parameters, {}), Expected_Mass);
+        check_matrix(assemble_mass<mechanical::mass_assembler_1d<T, I>>(mesh, parameters, {}), Linear_Mass);
     };
 
     "solution_dependent_coefficient"_test = [] {
         const auto mesh = make_mesh();
+        // u(x) = 1 + 2*x gives c(x,u) = u - x = 1 + x, with distinct values at all quadrature nodes.
+        const auto solution = mesh::utils::from_nodes_to_qnodes(*mesh, std::array{ T{ 1 }, T{ 3 }, T{ 5 } });
         const coefficient_t<T, 1> coefficient = solution_dependency<T, 1>{
-            [](const point<T, 1>& x, const T u) constexpr noexcept { return x + u; }
+            [](const point<T, 1>& x, const T u) constexpr noexcept { return u - x; }
         };
-        // u = 1 at all quadrature nodes, so c(x, u) = x + u = 1 + x.
-        // Both K and M therefore match variable_coefficients above.
-        // Both are symmetric: check only their upper triangles stored in inner.
-        static constexpr matrix_3 Expected = { { { 1.5, -1.5,   0. }, //
-                                                 {  0.,   4., -2.5 }, //
-                                                 {  0.,   0.,  2.5 } } };
-        const std::vector<T> solution(mesh->qnodes_count(), T{ 1 });
-        check_spatial(mesh, coefficient, {}, { .theories = { theory_t::LOCAL }, .is_solution_dependent = true },
-                        Expected, solution);
+        const problem_settings settings{ .theories = { theory_t::LOCAL }, .is_solution_dependent = true };
+        check_spatial(mesh, coefficient, {}, settings, Linear_Stiffness, solution);
         const mechanical::parameters_1d<T> parameters{
             { .physical = { .youngs_modulus = T{ 1 }, .density = coefficient } }
         };
         finite_element_matrix_1d<T, I> mass;
-        init_matrix_portrait(mass.inner, *mesh, { .theories = { theory_t::LOCAL } });
+        init_matrix_portrait(mass.inner, *mesh, settings);
         mechanical::mass_assembler_1d<T, I>{ mass, mesh }.calc_matrix(parameters, {}, solution);
-        static constexpr matrix_3 Expected_Mass = { { { 5. / 12., 1. / 4.,        0. }, //
-                                                      {       0., 4. / 3.,  5. / 12. }, //
-                                                      {       0.,      0., 11. / 12. } } };
-        check_matrix(mass, Expected_Mass);
+        check_matrix(mass, Linear_Mass);
     };
 
     "nonlocal_spatial_operator"_test = [] {

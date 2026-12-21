@@ -34,8 +34,11 @@ const suite<"config_boundary_conditions_1d"> _ = [] {
                            { "heat_transfer", 4. }, { "emissivity", 0.5 } } }
         };
         // alpha = h = 3, beta = h*T_ambient = 30; on the right, beta = 2 + 4*5 = 22.
-        check_robin_coefficients<thermal::convection_1d<T>>(
-            read_thermal_boundaries_conditions_1d<T>(thermal_config, {}), &thermal::convection_1d<T>::heat_transfer);
+        const auto boundaries = read_thermal_boundaries_conditions_1d<T>(thermal_config, {});
+        check_robin_coefficients<thermal::convection_1d<T>>(boundaries, &thermal::convection_1d<T>::heat_transfer);
+        const auto* const radiation = dynamic_cast<const thermal::radiation_1d<T>*>(boundaries.back().get());
+        expect(radiation != nullptr) << fatal;
+        expect(eq(radiation->emissivity(), T{ 0.5 }));
     };
 
     "mechanical_robin_coefficients"_test = [] {

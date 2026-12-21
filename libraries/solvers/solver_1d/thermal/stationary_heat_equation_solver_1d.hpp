@@ -26,15 +26,6 @@ struct stationary_equation_parameters_1d final {
     T energy = T{ 0 };
 };
 
-template<class T>
-Eigen::Matrix<T, Eigen::Dynamic, 1> init_right_part(const std::shared_ptr<mesh::mesh_1d<T>>& mesh,
-                                                    const thermal_boundaries_conditions_1d<T>& boundaries_conditions,
-                                                    const stationary_equation_parameters_1d<T>& additional_parameters,
-                                                    const bool is_neumann = false) {
-    return assemble_right_part_1d(*mesh, boundaries_conditions, additional_parameters.right_part, is_neumann,
-                                  additional_parameters.energy);
-}
-
 template<class T, class I>
 heat_equation_solution_1d<T> stationary_heat_equation_solver_1d(
     const std::shared_ptr<mesh::mesh_1d<T>>& mesh, const parameters_1d<T>& parameters,
@@ -43,7 +34,8 @@ heat_equation_solution_1d<T> stationary_heat_equation_solver_1d(
     const auto settings = init_problem_settings(parameters, boundaries, true);
     log_problem_settings(settings);
     using vector = Eigen::Matrix<T, Eigen::Dynamic, 1>;
-    const vector initial_right_part = init_right_part(mesh, boundaries, additional_parameters, settings.is_neumann);
+    const vector initial_right_part = assemble_right_part_1d(
+        *mesh, boundaries, additional_parameters.right_part, settings.is_neumann, additional_parameters.energy);
     vector temperature = vector::Zero(initial_right_part.size());
     if (settings.is_nonlinear() && additional_parameters.initial_distribution)
         for (const size_t node : mesh->nodes())

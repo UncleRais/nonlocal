@@ -7,7 +7,7 @@
 namespace nonlocal::solver_1d {
 
 template<std::floating_point T, std::integral I>
-class spatial_assembler_1d : public assembler_base_1d<T, I> {
+class stiffness_assembler_base_1d : public assembler_base_1d<T, I> {
     using _base = assembler_base_1d<T, I>;
 
     std::vector<T> _solution;
@@ -20,9 +20,9 @@ class spatial_assembler_1d : public assembler_base_1d<T, I> {
     void integral_condition(); // for Neumann problem
 
   public:
-    explicit spatial_assembler_1d(finite_element_matrix_1d<T, I>& matrix, const std::shared_ptr<mesh::mesh_1d<T>>& mesh,
-                                  const std::optional<utils::nodes_sequence>& nodes_to_assemble = std::nullopt);
-    ~spatial_assembler_1d() override = default;
+    explicit stiffness_assembler_base_1d(finite_element_matrix_1d<T, I>& matrix, const std::shared_ptr<mesh::mesh_1d<T>>& mesh,
+                                         const std::optional<utils::nodes_sequence>& nodes_to_assemble = std::nullopt);
+    ~stiffness_assembler_base_1d() override = default;
 
     template<class Parameters, class Get_Coefficient>
     void calc_matrix(const Parameters& parameters, const problem_settings& settings, const Get_Coefficient get_coefficient,
@@ -30,13 +30,13 @@ class spatial_assembler_1d : public assembler_base_1d<T, I> {
 };
 
 template<std::floating_point T, std::integral I>
-spatial_assembler_1d<T, I>::spatial_assembler_1d(
+stiffness_assembler_base_1d<T, I>::stiffness_assembler_base_1d(
     finite_element_matrix_1d<T, I>& matrix, const std::shared_ptr<mesh::mesh_1d<T>>& mesh,
     const std::optional<utils::nodes_sequence>& nodes_to_assemble)
     : _base{ matrix, mesh, nodes_to_assemble } {}
 
 template<std::floating_point T, std::integral I>
-T spatial_assembler_1d<T, I>::integrate_basic(const size_t e, const size_t i) const {
+T stiffness_assembler_base_1d<T, I>::integrate_basic(const size_t e, const size_t i) const {
     T integral = T{ 0 };
     const auto& el = _base::mesh().element();
     for (const size_t q : el.qnodes())
@@ -45,8 +45,8 @@ T spatial_assembler_1d<T, I>::integrate_basic(const size_t e, const size_t i) co
 }
 
 template<std::floating_point T, std::integral I>
-T spatial_assembler_1d<T, I>::integrate_local(const coefficient_t<T, 1>& coefficient, const size_t e, const size_t i,
-                                              const size_t j) const {
+T stiffness_assembler_base_1d<T, I>::integrate_local(const coefficient_t<T, 1>& coefficient, const size_t e, const size_t i,
+                                                     const size_t j) const {
     T integral = T{ 0 };
     const auto& el = _base::mesh().element();
     for (const size_t q : el.qnodes())
@@ -55,9 +55,9 @@ T spatial_assembler_1d<T, I>::integrate_local(const coefficient_t<T, 1>& coeffic
 }
 
 template<std::floating_point T, std::integral I>
-T spatial_assembler_1d<T, I>::integrate_nonlocal(const coefficient_t<T, 1>& coefficient,
-                                                 const std::function<T(const T&, const T&)>& influence,
-                                                 const size_t eL, const size_t eNL, const size_t iL, const size_t jNL) const {
+T stiffness_assembler_base_1d<T, I>::integrate_nonlocal(const coefficient_t<T, 1>& coefficient,
+                                                        const std::function<T(const T&, const T&)>& influence,
+                                                        const size_t eL, const size_t eNL, const size_t iL, const size_t jNL) const {
     T integral = T{ 0 };
     const auto& el = _base::mesh().element();
     const auto qnodes = el.qnodes();
@@ -75,7 +75,7 @@ T spatial_assembler_1d<T, I>::integrate_nonlocal(const coefficient_t<T, 1>& coef
 }
 
 template<std::floating_point T, std::integral I>
-void spatial_assembler_1d<T, I>::integral_condition() {
+void stiffness_assembler_base_1d<T, I>::integral_condition() {
 #pragma omp parallel for default(none)
     for (size_t node = 0; node < _base::mesh().nodes_count(); ++node) {
         T& val = _base::matrix().inner.coeffRef(node, _base::mesh().nodes_count());
@@ -87,9 +87,9 @@ void spatial_assembler_1d<T, I>::integral_condition() {
 
 template<std::floating_point T, std::integral I>
 template<class Parameters, class Get_Coefficient>
-void spatial_assembler_1d<T, I>::calc_matrix(const Parameters& parameters, const problem_settings& settings,
-                                             const Get_Coefficient get_coefficient,
-                                             const std::optional<std::vector<T>>& solution) {
+void stiffness_assembler_base_1d<T, I>::calc_matrix(const Parameters& parameters, const problem_settings& settings,
+                                                    const Get_Coefficient get_coefficient,
+                                                    const std::optional<std::vector<T>>& solution) {
     if (parameters.size() != _base::mesh().segments_count())
         throw std::domain_error{ "The number of segments and the number of material parameters do not match." };
     if (settings.is_neumann)

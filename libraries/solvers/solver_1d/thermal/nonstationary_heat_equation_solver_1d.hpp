@@ -72,7 +72,7 @@ template<class T, class I>
 nonstationary_heat_equation_solver_1d<T, I>::nonstationary_heat_equation_solver_1d(const std::shared_ptr<mesh::mesh_1d<T>>& mesh,
                                                                                    const parameters_1d<T>& parameters,
                                                                                    const T time_step, const T initial_time)
-    : _mesh{ mesh }, _right_part{ Eigen::Matrix<T, Eigen::Dynamic, 1>::Zero(mesh->nodes_count()) },
+    : _mesh{ mesh },
       _temperature_prev{ Eigen::Matrix<T, Eigen::Dynamic, 1>::Zero(mesh->nodes_count()) },
       _temperature_curr{ Eigen::Matrix<T, Eigen::Dynamic, 1>::Zero(mesh->nodes_count()) }, _parameters{ parameters },
       _time_step{ time_step }, _time{ initial_time }, _relaxation(mesh->segments_count()) {
@@ -249,7 +249,7 @@ void nonstationary_heat_equation_solver_1d<T, I>::calc_step(const thermal_bounda
     reset_initial_values(_conductivity.inner, _conductivity_initial_values);
     reset_initial_values(_capacity.inner, _capacity_initial_values);
 
-    assemble_right_part_1d(_right_part, mesh(), boundaries_conditions, right_part);
+    _right_part = assemble_right_part_1d(mesh(), boundaries_conditions, right_part);
     accumulate_relaxation_vector();
     _time += time_step();
     add_relaxation_vector();

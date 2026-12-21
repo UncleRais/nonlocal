@@ -1,5 +1,4 @@
 #include <solvers/solver_1d/base/boundary_condition_first_kind_1d.hpp>
-#include <solvers/solver_1d/base/boundary_condition_nonlinear_1d.hpp>
 #include <solvers/solver_1d/base/boundary_condition_second_kind_1d.hpp>
 #include <solvers/solver_1d/mechanical/init_problem_settings.hpp>
 #include <solvers/solver_1d/mechanical/spring_condition_1d.hpp>
@@ -164,30 +163,6 @@ const suite<"boundaries_1d"> _ = [] {
         expect(thermal_settings.is_nonlinear_boundary);
         expect(!thermal_settings.is_neumann);
         expect(!mechanical::init_problem_settings(mechanical_parameters, mechanical_boundaries, true).is_neumann);
-    };
-
-    "nonlinear_stationary_boundary"_test = [] {
-        auto matrix = make_matrix();
-        vector residual(3);
-        residual << 5., 6., 7.;
-        // g(u) = u^2 at u = 2: A(0,0) = 10 - g'(2) = 6, residual(0) = 5 - g(2) = 1.
-        boundary_condition_nonlinear_1d<true>(matrix, residual, 0, T{ 2 }, T{ 4 }, T{ 4 });
-        static constexpr auto Expected_Diagonal = std::array{ T{ 6 }, T{ 20 }, T{ 30 } };
-        static constexpr auto Expected_Residual = std::array{ T{ 1 }, T{ 6 }, T{ 7 } };
-        check_diagonal(matrix, Expected_Diagonal);
-        check_values(residual, Expected_Residual);
-    };
-
-    "nonlinear_transient_boundary"_test = [] {
-        auto matrix = make_matrix();
-        vector rhs(3);
-        rhs << 5., 6., 7.;
-        // dt = 1/4: A(0,0) = 10 + g'(2)/4 = 11, f(0) = 5 + (g'(2)*2 - g(2))/4 = 6.
-        boundary_condition_nonlinear_1d<false>(matrix, rhs, 0, T{ 2 }, T{ 4 }, T{ 4 }, T{ 0.25 });
-        static constexpr auto Expected_Diagonal = std::array{ T{ 11 }, T{ 20 }, T{ 30 } };
-        static constexpr auto Expected_Load = std::array{ T{ 6 }, T{ 6 }, T{ 7 } };
-        check_diagonal(matrix, Expected_Diagonal);
-        check_values(rhs, Expected_Load);
     };
 
     "radiation_in_both_modes"_test = [] {

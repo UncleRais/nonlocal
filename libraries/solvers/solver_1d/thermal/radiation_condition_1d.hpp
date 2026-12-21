@@ -2,8 +2,9 @@
 
 #include "thermal_boundary_conditions_1d.hpp"
 
-#include <solvers/solver_1d/base/boundary_condition_nonlinear_1d.hpp>
+#include <Eigen/Sparse>
 
+#include <array>
 #include <ranges>
 
 namespace nonlocal::solver_1d::thermal {
@@ -19,9 +20,15 @@ void radiation_condition_1d(Eigen::SparseMatrix<T, Eigen::RowMajor, I>& matrix, 
         if (const auto* const condition = dynamic_cast<const radiation_1d<T>*>(boundaries_conditions[b].get())) {
             const size_t index = indices[b];
             const T previous = temperature_prev[index];
-            const T value = condition->emissivity() * Stefan_Boltzmann_Constant<T> * power<4>(previous);
-            const T derivative = T{ 4 } * Stefan_Boltzmann_Constant<T> * condition->emissivity() * power<3>(previous);
-            boundary_condition_nonlinear_1d<Is_Stationary>(matrix, right_part, index, previous, value, derivative, time_step);
+            const T factor = time_step * condition->emissivity() * Stefan_Boltzmann_Constant<T> * power<3>(previous);
+            if constexpr (Is_Stationary) {
+                // In a stationary Newton step, right_part is the residual.
+                matrix.coeffRef(index, index) -= T{ 4 } * factor;
+                right_part[index] -= factor * previous;
+            } else {
+                matrix.coeffRef(index, index) += T{ 4 } * factor;
+                right_part[index] += T{ 3 } * factor * previous;
+            }
         }
     }
 }

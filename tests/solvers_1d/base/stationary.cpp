@@ -1,8 +1,8 @@
 #include <solvers/solver_1d/base/assemble_matrix_portrait.hpp>
-#include <solvers/solver_1d/base/boundary_condition_nonlinear_1d.hpp>
 #include <solvers/solver_1d/base/linear_solver_1d.hpp>
 #include <solvers/solver_1d/base/right_part_1d.hpp>
-#include <solvers/solver_1d/base/spatial_assembler_1d.hpp>
+#include <solvers/solver_1d/base/stiffness_assembler_base_1d.hpp>
+#include <solvers/solver_1d/thermal/radiation_condition_1d.hpp>
 #include <solvers/solver_1d/thermal/thermal_boundary_conditions_1d.hpp>
 #include <tests/solvers_1d/utils/solution_checks.hpp>
 
@@ -35,33 +35,41 @@ const suite<"stationary_system_1d"> _ = [] {
         const auto right_part = assemble_right_part_1d(*mesh, boundaries, source, settings.is_neumann, T{ 8 } / T{ 3 });
         finite_element_matrix_1d<T, I> matrix;
         init_matrix_portrait(matrix.inner, *mesh, settings);
-        spatial_assembler_1d<T, I>{ matrix, mesh }.calc_matrix(parameters, settings, std::identity{});
+        stiffness_assembler_base_1d<T, I>{ matrix, mesh }.calc_matrix(parameters, settings, std::identity{});
         const auto solution = solve_linear_system_1d(matrix.inner, right_part, { .may_be_indefinite = true });
         static constexpr auto Expected = std::array{ T{ 13 } / T{ 12 }, T{ 19 } / T{ 12 }, T{ 13 } / T{ 12 }, T{ 0 } };
         check_values(solution, Expected);
     };
 
-    "cubic_boundary_newton_step"_test = [] {
-        // After eliminating the interior node, v = u(2) satisfies v = 2 - v^3.
-        // At v = 2 the linear part of the residual is zero.
+    // Choose emissivity so that g(256) = 128 and g'(256) = 2.
+    static constexpr T Temperature = T{ 256 };
+    static constexpr T Sigma = metamath::constants::Stefan_Boltzmann_Constant<T>;
+    static constexpr T Emissivity = T{ 0.5 } / (Sigma * metamath::functions::power<3>(Temperature));
+    static const thermal::thermal_boundaries_conditions_1d<T> boundaries{
+        std::make_unique<thermal::flux_1d<T>>(T{ 0 }), std::make_unique<thermal::radiation_1d<T>>(Emissivity)
+    };
+
+    "radiation_boundary_newton_step"_test = [] {
+        // J = 4 - 2, R = -128. The Newton update is 256 - (-128)/2 = 320.
         sparse_matrix matrix{ 1, 1 };
-        matrix.insert(0, 0) = T{ 1 };
+        matrix.insert(0, 0) = T{ 4 };
         vector residual = vector::Zero(1);
-        const T v = T{ 2 };
-        boundary_condition_nonlinear_1d<true>(matrix, residual, 0, v, -v * v * v, -T{ 3 } * v * v);
+        const vector previous = vector::Constant(1, Temperature);
+        thermal::radiation_condition_1d<true>(matrix, residual, boundaries, previous);
         const auto correction = solve_linear_system_1d(matrix, residual, {});
-        expect(approx(v - correction[0], T{ 18 } / T{ 13 }, Epsilon));
+        expect(approx(previous[0] - correction[0], T{ 320 }, Epsilon));
     };
 
     "symmetric_indefinite_boundary_jacobian"_test = [] {
-        // 2*u'(2) = -1 + 2*u(2). The free-node Jacobian is [4 -2; -2 0].
+        // Radiation gives J = [4 -2; -2 0] and R = [0, 1].
         sparse_matrix matrix{ 2, 2 };
         matrix.insert(0, 0) = T{ 4 };
         matrix.insert(0, 1) = T{ -2 };
         matrix.insert(1, 1) = T{ 2 };
         vector residual(2);
-        residual << 0., 1.;
-        boundary_condition_nonlinear_1d<true>(matrix, residual, 1, T{ 0 }, T{ 0 }, T{ 2 });
+        residual << 0., 129.;
+        const vector previous = vector::Constant(2, Temperature);
+        thermal::radiation_condition_1d<true>(matrix, residual, boundaries, previous);
         const auto correction = solve_linear_system_1d(matrix, residual, { .may_be_indefinite = true });
         check_values(-correction, std::array{ T{ 0.5 }, T{ 1 } });
     };

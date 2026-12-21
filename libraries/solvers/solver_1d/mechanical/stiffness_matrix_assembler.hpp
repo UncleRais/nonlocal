@@ -2,13 +2,13 @@
 
 #include "mechanical_parameters_1d.hpp"
 
-#include <solvers/solver_1d/base/spatial_assembler_1d.hpp>
+#include <solvers/solver_1d/base/stiffness_assembler_base_1d.hpp>
 
 namespace nonlocal::solver_1d::mechanical {
 
 template<std::floating_point T, std::integral I>
-class stiffness_assembler_1d final : public spatial_assembler_1d<T, I> {
-    using _base = spatial_assembler_1d<T, I>;
+class stiffness_assembler_1d final : public stiffness_assembler_base_1d<T, I> {
+    using _base = stiffness_assembler_base_1d<T, I>;
 
   public:
     using _base::_base;

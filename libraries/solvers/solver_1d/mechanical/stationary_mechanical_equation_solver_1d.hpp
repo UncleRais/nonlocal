@@ -23,15 +23,6 @@ struct stationary_equation_parameters_1d final {
     T integral_value = T{ 0 }; // Pure Neumann problem: integral(u(x) dx) = integral_value.
 };
 
-template<std::floating_point T>
-Eigen::Matrix<T, Eigen::Dynamic, 1> init_right_part(const std::shared_ptr<mesh::mesh_1d<T>>& mesh,
-                                                    const mechanical_boundaries_conditions_1d<T>& boundaries_conditions,
-                                                    const stationary_equation_parameters_1d<T>& additional_parameters,
-                                                    const bool is_neumann = false) {
-    return assemble_right_part_1d(*mesh, boundaries_conditions, additional_parameters.right_part, is_neumann,
-                                  additional_parameters.integral_value);
-}
-
 template<std::floating_point T, std::integral I>
 mechanical_equation_solution_1d<T> stationary_mechanical_equation_solver_1d(
     const std::shared_ptr<mesh::mesh_1d<T>>& mesh, const parameters_1d<T>& parameters,
@@ -39,7 +30,8 @@ mechanical_equation_solution_1d<T> stationary_mechanical_equation_solver_1d(
     const stationary_equation_parameters_1d<T>& additional_parameters) {
     const auto settings = init_problem_settings(parameters, boundaries, true);
     log_problem_settings(settings);
-    auto right_part = init_right_part(mesh, boundaries, additional_parameters, settings.is_neumann);
+    auto right_part = assemble_right_part_1d(
+        *mesh, boundaries, additional_parameters.right_part, settings.is_neumann, additional_parameters.integral_value);
 
     finite_element_matrix_1d<T, I> stiffness;
     init_matrix_portrait(stiffness.inner, *mesh, settings);

@@ -2,13 +2,13 @@
 
 #include "mechanical_parameters_1d.hpp"
 
-#include <solvers/solver_1d/base/weighted_mass_assembler_1d.hpp>
+#include <solvers/solver_1d/base/mass_assembler_base_1d.hpp>
 
 namespace nonlocal::solver_1d::mechanical {
 
 template<std::floating_point T, std::integral I>
-class mass_assembler_1d final : public weighted_mass_assembler_1d<T, I> {
-    using _base = weighted_mass_assembler_1d<T, I>;
+class mass_assembler_1d final : public mass_assembler_base_1d<T, I> {
+    using _base = mass_assembler_base_1d<T, I>;
 
   public:
     using _base::_base;

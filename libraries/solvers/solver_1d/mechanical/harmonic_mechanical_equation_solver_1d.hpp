@@ -24,14 +24,6 @@ struct time_harmonic_equation_parameters_1d {
     T frequency = T{ 0 };
 };
 
-template<std::floating_point T>
-Eigen::Matrix<T, Eigen::Dynamic, 1> init_right_part(const std::shared_ptr<mesh::mesh_1d<T>>& mesh,
-                                                    const mechanical_boundaries_conditions_1d<T>& boundaries_conditions,
-                                                    const time_harmonic_equation_parameters_1d<T>& additional_parameters,
-                                                    const bool is_neumann = false) {
-    return assemble_right_part_1d(*mesh, boundaries_conditions, additional_parameters.right_part, is_neumann);
-}
-
 template<std::floating_point T, std::integral I>
 mechanical_equation_solution_1d<T> harmonic_mechanical_equation_solver_1d(
     const std::shared_ptr<mesh::mesh_1d<T>>& mesh, const parameters_1d<T>& parameters,
@@ -70,7 +62,7 @@ mechanical_equation_solution_1d<T> harmonic_mechanical_equation_solver_1d(
 
     stiffness.set_first_kind_diagonal(settings.is_first_kind);
 
-    auto right_part = init_right_part(mesh, boundaries_conditions, additional_parameters);
+    auto right_part = assemble_right_part_1d(*mesh, boundaries_conditions, additional_parameters.right_part);
     spring_condition_1d(stiffness.inner, boundaries_conditions);
     boundary_condition_first_kind_1d(right_part, stiffness.bound, boundaries_conditions);
 
